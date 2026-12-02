@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""One Pound, One Perfect Banana Cake.
+"""Generate the entry text for the One-Pound Banana Cake bounty.
 
-Writes the recipe text to /output/entry.txt. Python 3, stdlib only,
-deterministic. Creates /output if missing; never deletes or recreates it.
+Writes the recipe to /output/entry.txt, validating it first so the
+submitted file is always exactly the intended text.
 """
 
+import argparse
 import os
 import sys
 
@@ -23,36 +24,54 @@ VARIATIONS
 TIPS
 - Moist crumb: stop the moment flour disappears; overmixing dries it out.
 - Even rise: room-temperature butter and eggs, and don't open the oven for 30 min.
-- Banana flavour: use black-flecked bananas; riper is stronger and sweeter."""
+- Banana flavour: use black-flecked bananas; riper is stronger and sweeter.
+"""
 
-OUTPUT_DIR = "/output"
-OUTPUT_PATH = os.path.join(OUTPUT_DIR, "entry.txt")
-MAX_CHARS = 1000
+OUTPUT_PATH = "/output/entry.txt"
 
 
-def main() -> int:
-    text = RECIPE
+def validate(text):
+    """Check the recipe text is a sane, single entry document."""
+    if not isinstance(text, str):
+        raise ValueError("recipe must be a string")
     if not text.strip():
-        print("error: recipe is empty or whitespace-only", file=sys.stderr)
-        return 1
-    content = text + "\n"
-    try:
-        content.encode("utf-8")
-    except UnicodeEncodeError as exc:
-        print(f"error: recipe is not valid UTF-8: {exc}", file=sys.stderr)
-        return 1
-    if not 1 <= len(content) <= MAX_CHARS:
-        print(
-            f"error: entry is {len(content)} chars, must be 1-{MAX_CHARS}",
-            file=sys.stderr,
+        raise ValueError("recipe is empty or whitespace-only")
+    encoded = text.encode("utf-8")  # raises UnicodeEncodeError if not UTF-8
+    if not 1 <= len(encoded) <= 1000:
+        raise ValueError(
+            "recipe must be 1-1000 bytes, got %d" % len(encoded)
         )
-        return 1
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    with open(OUTPUT_PATH, "w", encoding="utf-8", newline="\n") as f:
-        f.write(content)
-    print(f"wrote {OUTPUT_PATH} ({len(content)} chars)")
+    if text != text.rstrip("\n") + "\n":
+        raise ValueError("recipe must end with exactly one trailing newline")
+    return encoded
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Write the banana cake entry.")
+    parser.add_argument(
+        "--out",
+        default=OUTPUT_PATH,
+        help="destination path (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="validate the recipe only, without writing any file",
+    )
+    args = parser.parse_args(argv)
+
+    data = validate(RECIPE)
+    if args.check:
+        print("recipe OK: %d bytes, valid UTF-8, single trailing newline" % len(data))
+        return 0
+    out_dir = os.path.dirname(args.out)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    with open(args.out, "wb") as fh:
+        fh.write(data)
+    print("wrote %d bytes to %s" % (len(data), args.out))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
